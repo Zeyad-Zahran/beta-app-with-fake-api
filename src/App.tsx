@@ -1,158 +1,148 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import {
-  ArrowLeft, ArrowUpDown, Check, ChevronDown, ChevronLeft, ChevronRight,
-  Heart, Search, ShoppingBag, ShoppingCart, Sparkles, X,
-} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import Navbar from './components/Navbar';
 import ProductCard from './components/ProductCard';
 import CartItem from './components/CartItem';
-import Navbar from './components/Navbar';
 import type { CartProduct, Product } from './types';
 
-const PAGE_SIZE = 12;
+const products: Product[] = [
+  {
+    id: 1, title: 'سماعات لاسلكية', description: 'صوت واضح وتصميم مريح للاستخدام اليومي.',
+    price: 59.99, discountPercentage: 15, rating: 4.8, stock: 18, category: 'إلكترونيات',
+    thumbnail: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=700&q=80',
+  },
+  {
+    id: 2, title: 'ساعة ذكية', description: 'تابع نشاطك وإشعاراتك بتصميم أنيق.',
+    price: 89.5, discountPercentage: 10, rating: 4.7, stock: 9, category: 'إلكترونيات',
+    thumbnail: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=700&q=80',
+  },
+  {
+    id: 3, title: 'حقيبة يومية', description: 'مساحة عملية وخامة متينة لكل مشاويرك.',
+    price: 45, discountPercentage: 0, rating: 4.6, stock: 24, category: 'إكسسوارات',
+    thumbnail: 'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=700&q=80',
+  },
+  {
+    id: 4, title: 'نظارة شمسية', description: 'إطلالة عصرية وحماية مريحة في الأيام المشمسة.',
+    price: 34.99, discountPercentage: 20, rating: 4.5, stock: 14, category: 'إكسسوارات',
+    thumbnail: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?auto=format&fit=crop&w=700&q=80',
+  },
+  {
+    id: 5, title: 'كاميرا فورية', description: 'احتفظ باللحظات الجميلة بطباعة فورية.',
+    price: 110, discountPercentage: 12, rating: 4.9, stock: 7, category: 'إلكترونيات',
+    thumbnail: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=700&q=80',
+  },
+  {
+    id: 6, title: 'حذاء رياضي', description: 'خفيف ومريح للحركة والتمارين اليومية.',
+    price: 72, discountPercentage: 0, rating: 4.4, stock: 20, category: 'أزياء',
+    thumbnail: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=700&q=80',
+  },
+  {
+    id: 7, title: 'مصباح مكتبي', description: 'إضاءة لطيفة تساعدك على التركيز والعمل.',
+    price: 39.5, discountPercentage: 8, rating: 4.6, stock: 16, category: 'المنزل',
+    thumbnail: 'https://images.unsplash.com/photo-1507473885765-e6ed057f782c?auto=format&fit=crop&w=700&q=80',
+  },
+  {
+    id: 8, title: 'كوب حراري', description: 'حافظ على مشروبك بدرجة الحرارة التي تحبها.',
+    price: 24.99, discountPercentage: 0, rating: 4.3, stock: 32, category: 'المنزل',
+    thumbnail: 'https://images.unsplash.com/photo-1514228742587-6b1558f7e4b2?auto=format&fit=crop&w=700&q=80',
+  },
+];
+
 const CART_KEY = 'beta-app-cart';
 const FAVORITES_KEY = 'beta-app-favorites';
 
-const discountedPrice = (product: Product) =>
-  product.price * (1 - (product.discountPercentage || 0) / 100);
-
-const formatPrice = (price: number) =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(price);
-
 function readStorage<T,>(key: string, fallback: T): T {
   try {
-    const value = localStorage.getItem(key);
-    return value ? JSON.parse(value) as T : fallback;
+    const value = window.localStorage.getItem(key);
+    return value ? (JSON.parse(value) as T) : fallback;
   } catch {
     return fallback;
   }
 }
 
-const App: React.FC = () => {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<string[]>([]);
+function priceAfterDiscount(product: Product): number {
+  return product.price * (1 - (product.discountPercentage || 0) / 100);
+}
+
+export default function App() {
   const [cart, setCart] = useState<CartProduct[]>(() => readStorage(CART_KEY, []));
   const [favorites, setFavorites] = useState<number[]>(() => readStorage(FAVORITES_KEY, []));
   const [query, setQuery] = useState('');
-  const [activeCategory, setActiveCategory] = useState('all');
+  const [category, setCategory] = useState('الكل');
   const [sortOrder, setSortOrder] = useState('featured');
-  const [page, setPage] = useState(0);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [cartOpen, setCartOpen] = useState(false);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
     try {
-      localStorage.setItem(CART_KEY, JSON.stringify(cart));
-      localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
+      window.localStorage.setItem(CART_KEY, JSON.stringify(cart));
+      window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
     } catch {
-      // Continue with in-memory state when browser storage is unavailable.
+      // تستمر الواجهة بالعمل حتى عند تعطيل التخزين المحلي.
     }
   }, [cart, favorites]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetch('https://dummyjson.com/products/category-list', { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error('تعذر تحميل التصنيفات');
-        return response.json();
-      })
-      .then((data: string[]) => setCategories(data))
-      .catch((fetchError: unknown) => {
-        if (fetchError instanceof Error && fetchError.name !== 'AbortError') setCategories([]);
-      });
-    return () => controller.abort();
-  }, []);
-
-  const loadProducts = useCallback(async (signal: AbortSignal) => {
-    setLoading(true);
-    setError('');
-    const trimmedQuery = query.trim();
-    let endpoint = 'https://dummyjson.com/products';
-    if (trimmedQuery) {
-      endpoint = `https://dummyjson.com/products/search?q=${encodeURIComponent(trimmedQuery)}`;
-    } else if (activeCategory !== 'all') {
-      endpoint = `https://dummyjson.com/products/category/${encodeURIComponent(activeCategory)}`;
-    }
-
-    const params = new URLSearchParams({
-      limit: String(PAGE_SIZE),
-      skip: String(page * PAGE_SIZE),
-    });
-    if (sortOrder !== 'featured') {
-      params.set('sortBy', 'price');
-      params.set('order', sortOrder);
-    }
-
-    try {
-      const response = await fetch(`${endpoint}?${params.toString()}`, { signal });
-      if (!response.ok) throw new Error('حدثت مشكلة أثناء الاتصال بالمتجر');
-      const data = await response.json();
-      setProducts(data.products ?? []);
-      setTotal(data.total ?? 0);
-    } catch (fetchError) {
-      if (fetchError instanceof Error && fetchError.name !== 'AbortError') {
-        setError(fetchError.message || 'تعذر تحميل المنتجات، حاول مرة أخرى.');
-        setProducts([]);
-        setTotal(0);
-      }
-    } finally {
-      if (!signal.aborted) setLoading(false);
-    }
-  }, [activeCategory, page, query, sortOrder]);
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(''), 2400);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => loadProducts(controller.signal), query ? 300 : 0);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [loadProducts, query]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+    const handleKeydown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        document.querySelector<HTMLInputElement>('.search-box input')?.focus();
+        document.querySelector<HTMLInputElement>('.search-input')?.focus();
       }
       if (event.key === 'Escape') setCartOpen(false);
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', handleKeydown);
+    return () => window.removeEventListener('keydown', handleKeydown);
   }, []);
 
   const cartCount = useMemo(
     () => cart.reduce((sum, item) => sum + item.quantity, 0),
     [cart],
   );
+
   const cartTotal = useMemo(
-    () => cart.reduce((sum, item) => sum + discountedPrice(item) * item.quantity, 0),
+    () => cart.reduce((sum, item) => sum + priceAfterDiscount(item) * item.quantity, 0),
     [cart],
   );
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const visibleProducts = favoritesOnly
-    ? products.filter((product) => favorites.includes(product.id))
-    : products;
+
+  const filteredProducts = useMemo(() => {
+    let result = products.filter((product) => {
+      const matchesCategory = category === 'الكل' || product.category === category;
+      const searchableText = `${product.title} ${product.description} ${product.category}`.toLowerCase();
+      return matchesCategory && searchableText.includes(query.trim().toLowerCase());
+    });
+
+    if (favoritesOnly) {
+      result = result.filter((product) => favorites.includes(product.id));
+    }
+    if (sortOrder === 'asc') {
+      result = [...result].sort((a, b) => priceAfterDiscount(a) - priceAfterDiscount(b));
+    }
+    if (sortOrder === 'desc') {
+      result = [...result].sort((a, b) => priceAfterDiscount(b) - priceAfterDiscount(a));
+    }
+    return result;
+  }, [category, favorites, favoritesOnly, query, sortOrder]);
 
   const addToCart = (product: Product) => {
     setCart((current) => {
-      const found = current.find((item) => item.id === product.id);
-      return found
+      const existing = current.find((item) => item.id === product.id);
+      return existing
         ? current.map((item) => item.id === product.id
           ? { ...item, quantity: item.quantity + 1 }
           : item)
         : [...current, { ...product, quantity: 1 }];
     });
     setNotice(`تمت إضافة ${product.title} إلى السلة`);
-    window.setTimeout(() => setNotice(''), 2200);
   };
 
   const updateQuantity = (id: number, quantity: number) => {
-    setCart((current) => quantity <= 0
+    setCart((current) => quantity < 1
       ? current.filter((item) => item.id !== id)
       : current.map((item) => item.id === id ? { ...item, quantity } : item));
   };
@@ -163,346 +153,185 @@ const App: React.FC = () => {
       : [...current, product.id]);
   };
 
-  const chooseCategory = (category: string) => {
-    setActiveCategory(category);
-    setFavoritesOnly(false);
-    setPage(0);
-  };
-
-  const setSearch = (value: string) => {
-    setQuery(value);
-    setPage(0);
-    setFavoritesOnly(false);
-  };
-
-  const goToPage = (nextPage: number) => {
-    setPage(Math.max(0, Math.min(pageCount - 1, nextPage)));
-    document.getElementById('products')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  const showFavorites = () => {
-    setFavoritesOnly((value) => !value);
-    setActiveCategory('all');
+  const toggleFavorites = () => {
+    setFavoritesOnly((current) => !current);
+    setCategory('الكل');
     setQuery('');
-    setPage(0);
     document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const retry = () => loadProducts(new AbortController().signal);
+  const resetFilters = () => {
+    setFavoritesOnly(false);
+    setCategory('الكل');
+    setQuery('');
+  };
 
   return (
     <div className="store-shell" dir="rtl">
-      <div className="ambient ambient--blue" aria-hidden="true" />
-      <div className="ambient ambient--orange" aria-hidden="true" />
       <Navbar
         cartItemCount={cartCount}
         favoriteCount={favorites.length}
         favoritesActive={favoritesOnly}
         onToggleCart={() => setCartOpen(true)}
-        onToggleFavorites={showFavorites}
+        onToggleFavorites={toggleFavorites}
       />
 
       <main>
         <section className="hero wrap">
           <div className="hero-copy">
-            <motion.div
-              className="eyebrow"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-            >
-              <Sparkles size={15} />
-              <span>اختيارات مميزة، كل يوم</span>
-            </motion.div>
-            <motion.h1
-              initial={{ opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.08, duration: 0.55 }}
-            >
-              اختار اللي <span>يشبهك.</span><br />والباقي علينا.
-            </motion.h1>
-            <motion.p
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.16, duration: 0.5 }}
-            >
-              اكتشف منتجات مختارة بعناية، بأسعار تحبها وتجربة تسوق بسيطة وممتعة.
-            </motion.p>
-            <motion.a
-              className="hero-cta"
-              href="#products"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.24 }}
-            >
-              ابدأ التسوق <ArrowLeft size={17} />
-            </motion.a>
+            <div className="eyebrow"><span aria-hidden="true">✦</span> اختيارات مميزة، كل يوم</div>
+            <h1>اختار اللي <span>يشبهك.</span><br />والباقي علينا.</h1>
+            <p>اكتشف منتجات مختارة بعناية، بأسعار تحبها وتجربة تسوق بسيطة وممتعة.</p>
+            <a className="hero-cta" href="#products">ابدأ التسوق <span aria-hidden="true">←</span></a>
             <div className="hero-proof">
-              <span className="proof-avatars"><i>م</i><i>ل</i><i>س</i></span>
-              <span><b>+١٠ آلاف</b> عميل سعيد</span>
+              <span className="proof-stars" aria-label="خمسة من خمسة">★★★★★</span>
+              <span>تجربة تسوق تستاهل</span>
               <span className="proof-divider" />
-              <span className="proof-stars">★★★★★</span>
-              <span>تجربة تستاهل</span>
+              <b>اختيارات تتجدد كل يوم</b>
             </div>
           </div>
 
-          <motion.div
-            className="hero-art"
-            initial={{ opacity: 0, scale: 0.92, rotate: 2 }}
-            animate={{ opacity: 1, scale: 1, rotate: 0 }}
-            transition={{ duration: 0.75, ease: 'easeOut' }}
-            aria-hidden="true"
-          >
+          <div className="hero-art" aria-hidden="true">
             <div className="hero-orbit orbit-one" />
             <div className="hero-orbit orbit-two" />
             <div className="hero-glass-card">
               <span className="hero-card-label">اختيار الأسبوع</span>
-              <div className="hero-product-icon"><ShoppingBag size={48} strokeWidth={1.35} /></div>
-              <div className="hero-card-bottom">
-                <span>اكتشف الجديد</span>
-                <span className="hero-arrow"><ArrowLeft size={18} /></span>
-              </div>
+              <div className="hero-product-icon">✧</div>
+              <div className="hero-card-bottom"><span>اكتشف الجديد</span><span className="hero-arrow">←</span></div>
             </div>
-            <div className="floating-tag tag-sale"><span>خصومات</span><b>حتى ٤٠٪</b></div>
+            <div className="floating-tag tag-sale"><span>خصومات</span><b>حتى ٢٠٪</b></div>
             <div className="floating-tag tag-fast"><span className="fast-dot" /> تجربة تسوق سهلة</div>
             <span className="hero-sparkle sparkle-a">✦</span>
-            <span className="hero-sparkle sparkle-b">✦</span>
-          </motion.div>
+          </div>
         </section>
 
         <section className="catalog wrap" id="products">
           <div className="catalog-heading">
             <div>
-              <span className="section-kicker">
-                {favoritesOnly ? 'اختياراتك المحفوظة' : 'تسوق براحتك'}
-              </span>
-              <h2>
-                {favoritesOnly
-                  ? <>منتجات <span>المفضلة</span></>
-                  : <>منتجات <span>تستاهل</span></>}
-              </h2>
+              <span className="section-kicker">{favoritesOnly ? 'اختياراتك المحفوظة' : 'تسوق براحتك'}</span>
+              <h2>منتجات <span>{favoritesOnly ? 'المفضلة' : 'تستاهل'}</span></h2>
               <p>لقينا لك حاجات حلوة — اختار اللي يناسبك.</p>
             </div>
-            <div className="catalog-count">
-              <span className="count-dot" />
-              {loading
-                ? 'بنحدّث المنتجات…'
-                : `${(favoritesOnly ? visibleProducts.length : total).toLocaleString('ar-EG')} منتج`}
-            </div>
+            <div className="catalog-count"><span className="count-dot" />{filteredProducts.length.toLocaleString('ar-EG')} منتج</div>
           </div>
 
           <div className="filters-panel">
             <label className="search-box">
-              <Search size={19} />
+              <span className="search-symbol" aria-hidden="true">⌕</span>
               <input
+                className="search-input"
                 type="search"
                 value={query}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => setQuery(event.target.value)}
                 placeholder="بتدور على إيه؟"
                 aria-label="ابحث عن منتج"
               />
               {query && (
-                <button className="clear-search" onClick={() => setSearch('')} aria-label="مسح البحث">
-                  <X size={16} />
-                </button>
+                <button className="clear-search" onClick={() => setQuery('')} aria-label="مسح البحث">×</button>
               )}
               <kbd>⌘ K</kbd>
             </label>
             <label className="sort-select">
-              <ArrowUpDown size={16} />
-              <select
-                value={sortOrder}
-                onChange={(event) => { setSortOrder(event.target.value); setPage(0); }}
-                aria-label="ترتيب المنتجات"
-              >
+              <span aria-hidden="true">↕</span>
+              <select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)} aria-label="ترتيب المنتجات">
                 <option value="featured">الترتيب: المميزة</option>
                 <option value="asc">السعر: من الأقل</option>
                 <option value="desc">السعر: من الأعلى</option>
               </select>
-              <ChevronDown size={15} />
+              <span aria-hidden="true">⌄</span>
             </label>
           </div>
 
           {!favoritesOnly && (
             <div className="category-row" aria-label="التصنيفات">
-              <button
-                className={`category-chip ${activeCategory === 'all' ? 'active' : ''}`}
-                onClick={() => chooseCategory('all')}
-              >
-                الكل
-              </button>
-              {categories.slice(0, 10).map((category) => (
+              {['الكل', ...Array.from(new Set(products.map((product) => product.category)))].map((item) => (
                 <button
-                  key={category}
-                  className={`category-chip ${activeCategory === category ? 'active' : ''}`}
-                  onClick={() => chooseCategory(category)}
+                  key={item}
+                  className={`category-chip ${category === item ? 'active' : ''}`}
+                  onClick={() => setCategory(item)}
                 >
-                  {category.replaceAll('-', ' ')}
+                  {item}
                 </button>
               ))}
             </div>
           )}
 
-          {error && (
-            <div className="status-card error-card">
-              <span className="status-icon">!</span>
-              <div><b>ما قدرناش نحمّل المنتجات</b><p>{error}</p></div>
-              <button onClick={retry}>إعادة المحاولة</button>
-            </div>
-          )}
-
-          {loading && !favoritesOnly && (
+          {filteredProducts.length > 0 ? (
             <div className="product-grid">
-              {Array.from({ length: 8 }).map((_, index) => (
-                <div className="product-skeleton" key={index}>
-                  <div className="skeleton-image" />
-                  <div className="skeleton-line long" />
-                  <div className="skeleton-line" />
-                  <div className="skeleton-line short" />
-                </div>
+              {filteredProducts.map((product, index) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  onAddToCart={addToCart}
+                  index={index}
+                  favorite={favorites.includes(product.id)}
+                  onToggleFavorite={toggleFavorite}
+                />
               ))}
             </div>
-          )}
-
-          {!loading && !error && visibleProducts.length === 0 && (
+          ) : (
             <div className="status-card empty-card">
-              <div className="empty-illustration"><Search size={28} /></div>
+              <div className="empty-illustration" aria-hidden="true">⌕</div>
               <b>{favoritesOnly ? 'لسه مفيش منتجات في المفضلة' : 'مفيش منتجات بالاسم ده'}</b>
-              <p>
-                {favoritesOnly
-                  ? 'اضغط على القلب في أي منتج عشان تحفظه هنا.'
-                  : 'جرّب كلمة تانية أو اختار تصنيف مختلف.'}
-              </p>
-              <button onClick={() => { setFavoritesOnly(false); setSearch(''); chooseCategory('all'); }}>
-                عرض كل المنتجات
-              </button>
-            </div>
-          )}
-
-          {!loading && !error && visibleProducts.length > 0 && (
-            <motion.div layout className="product-grid">
-              <AnimatePresence mode="popLayout">
-                {visibleProducts.map((product, index) => (
-                  <ProductCard
-                    key={product.id}
-                    product={product}
-                    onAddToCart={addToCart}
-                    index={index}
-                    favorite={favorites.includes(product.id)}
-                    onToggleFavorite={toggleFavorite}
-                  />
-                ))}
-              </AnimatePresence>
-            </motion.div>
-          )}
-
-          {!favoritesOnly && !loading && total > PAGE_SIZE && (
-            <div className="pagination">
-              <button onClick={() => goToPage(page - 1)} disabled={page === 0} aria-label="الصفحة السابقة">
-                <ChevronRight size={18} />
-              </button>
-              <span>صفحة <b>{page + 1}</b> من {pageCount}</span>
-              <button
-                onClick={() => goToPage(page + 1)}
-                disabled={page >= pageCount - 1}
-                aria-label="الصفحة التالية"
-              >
-                <ChevronLeft size={18} />
-              </button>
+              <p>{favoritesOnly ? 'اضغط على القلب في أي منتج عشان تحفظه هنا.' : 'جرّب كلمة تانية أو اختار تصنيف مختلف.'}</p>
+              <button onClick={resetFilters}>عرض كل المنتجات</button>
             </div>
           )}
         </section>
 
         <footer className="footer wrap">
-          <a href="#" className="footer-brand">
-            <span className="brand-mark small"><ShoppingBag size={16} /></span> Beta App
-          </a>
+          <a href="#top" className="footer-brand"><span className="brand-mark small">B</span> Beta App</a>
           <span>تسوق أذكى، كل يوم.</span>
-          <span>© 2024 Beta App Store</span>
+          <span>© 2026 Beta App Store</span>
         </footer>
       </main>
 
-      <AnimatePresence>
-        {cartOpen && (
-          <>
-            <motion.button
-              className="drawer-backdrop"
-              aria-label="إغلاق السلة"
-              onClick={() => setCartOpen(false)}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-            />
-            <motion.aside
-              className="cart-drawer"
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', stiffness: 300, damping: 32 }}
-              aria-label="سلة التسوق"
-              aria-modal="true"
-              role="dialog"
-            >
-              <div className="drawer-header">
-                <div>
-                  <span className="section-kicker">اختياراتك</span>
-                  <h2>سلة التسوق <span>({cartCount})</span></h2>
-                </div>
-                <button className="icon-button" onClick={() => setCartOpen(false)} aria-label="إغلاق">
-                  <X size={20} />
-                </button>
+      {cartOpen && (
+        <div className="drawer-layer">
+          <button className="drawer-backdrop" aria-label="إغلاق السلة" onClick={() => setCartOpen(false)} />
+          <aside className="cart-drawer" aria-label="سلة التسوق" role="dialog" aria-modal="true">
+            <div className="drawer-header">
+              <div><span className="drawer-kicker">مشترياتك</span><h2>سلة التسوق <span>({cartCount})</span></h2></div>
+              <button className="close-drawer" onClick={() => setCartOpen(false)} aria-label="إغلاق">×</button>
+            </div>
+            {cart.length === 0 ? (
+              <div className="cart-empty">
+                <div className="empty-illustration" aria-hidden="true">🛍</div>
+                <b>سلتك لسه فاضية</b>
+                <p>ابدأ أضف المنتجات اللي عجبتك.</p>
+                <button onClick={() => setCartOpen(false)}>اكتشف المنتجات</button>
               </div>
-              {cart.length === 0 ? (
-                <div className="cart-empty">
-                  <div className="empty-bag"><ShoppingCart size={30} /></div>
-                  <b>سلتك لسه فاضية</b>
-                  <p>ابدأ بإضافة المنتجات اللي عجبتك.</p>
-                  <button className="primary-button" onClick={() => setCartOpen(false)}>تصفح المنتجات</button>
+            ) : (
+              <>
+                <div className="cart-items">
+                  {cart.map((item) => (
+                    <CartItem
+                      key={item.id}
+                      item={item}
+                      onUpdateQuantity={updateQuantity}
+                      onRemoveItem={(id) => updateQuantity(id, 0)}
+                    />
+                  ))}
                 </div>
-              ) : (
-                <>
-                  <div className="cart-items">
-                    <AnimatePresence initial={false}>
-                      {cart.map((item) => (
-                        <CartItem
-                          key={item.id}
-                          item={item}
-                          onUpdateQuantity={updateQuantity}
-                          onRemoveItem={(id) => setCart((current) => current.filter((entry) => entry.id !== id))}
-                        />
-                      ))}
-                    </AnimatePresence>
-                  </div>
-                  <div className="cart-summary">
-                    <div className="shipping-note"><Check size={16} /> توصيل سريع وآمن</div>
-                    <div className="summary-line"><span>المجموع الفرعي</span><b>{formatPrice(cartTotal)}</b></div>
-                    <div className="summary-line muted"><span>التوصيل</span><span>يُحسب عند الدفع</span></div>
-                    <div className="summary-total"><span>الإجمالي</span><b>{formatPrice(cartTotal)}</b></div>
-                    <button className="checkout-button" onClick={() => setNotice('قريباً: إتمام عملية الشراء')}>
-                      إتمام الشراء <ArrowLeft size={17} />
-                    </button>
-                  </div>
-                </>
-              )}
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
+                <div className="cart-summary">
+                  <div><span>المجموع الفرعي</span><b>${cartTotal.toFixed(2)}</b></div>
+                  <div><span>الشحن</span><b className="free-shipping">مجاني</b></div>
+                  <div className="cart-total"><span>الإجمالي</span><b>${cartTotal.toFixed(2)}</b></div>
+                  <button
+                    className="checkout-button"
+                    onClick={() => setNotice('تم تجهيز طلبك — إتمام الشراء غير متاح في المعاينة')}
+                  >
+                    إتمام الشراء <span>←</span>
+                  </button>
+                  <p>الشحن مجاني على جميع الطلبات</p>
+                </div>
+              </>
+            )}
+          </aside>
+        </div>
+      )}
 
-      <AnimatePresence>
-        {notice && (
-          <motion.div
-            className="toast"
-            role="status"
-            initial={{ opacity: 0, y: 15, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8 }}
-          >
-            <span className="toast-check"><Check size={15} /></span>{notice}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {notice && <div className="toast" role="status"><span>✓</span>{notice}</div>}
     </div>
   );
-};
-
-export default App;
+}
